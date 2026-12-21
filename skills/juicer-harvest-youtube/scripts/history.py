@@ -1,0 +1,161 @@
+# /// script
+# requires-python = ">=3.9"
+# dependencies = ["openpyxl==3.1.5"]
+# ///
+"""Look up a YouTube video or checkpoint one step of its Juicer import."""
+import argparse
+from datetime import datetime, timezone
+import json
+import os
+from pathlib import Path
+import re
+import tempfile
+from urllib.parse import parse_qs, urlsplit
+from zipfile import BadZipFile
+
+from openpyxl import Workbook, load_workbook
+
+HEADERS = ('Title', 'Shorts URL', 'Channel URL', 'Video ID', 'CEFR', 'Status',
+           'Draft URL', 'Published URL', 'Note', 'Updated UTC')
+STATES = ('processing', 'draft', 'imported', 'publishing', 'published', 'unsuitable', 'error')
+ADMIN = 'https://juicer-admin.internal.lingogochi.com'
+LEVELS = ('A1', 'A2', 'B1', 'B2', 'C1', 'C2')
+
+
+def video_id(value):
+    url = urlsplit(value)
+    if url.hostname == 'youtu.be':
+        key = url.path.strip('/')
+    elif url.hostname in ('www.youtube.com', 'youtube.com', 'm.youtube.com'):
+        if url.path == '/watch':
+            key = parse_qs(url.query).get('v', [''])[0]
+        elif url.path.startswith('/shorts/'):
+            key = url.path.rstrip('/')[8:]
+        else:
+            key = ''
+    else:
+        key = value
+    if not re.fullmatch(r'[A-Za-z0-9_-]{11}', key):
+        raise ValueError('Expected a YouTube video ID, Shorts, watch or youtu.be URL')
+    return key
+
+
+def read_book(path):
+    if path.is_symlink() or (path.parent / ('~$' + path.name)).exists():
+        raise ValueError('Refusing linked or open workbook')
+    if not path.exists():
+        book = Workbook()
+        sheet = book.active
+        sheet.title = 'Juicer'
+        sheet.append(HEADERS)
+        sheet.freeze_panes = 'A2'
+        for col, width in zip('ABCDEFGHIJ', (42, 48, 42, 16, 9, 16, 60, 60, 46, 28)):
+            sheet.column_dimensions[col].width = width
+        return book, {}
+    book = load_workbook(path)
+    sheet = book.active
+    if book.sheetnames != ['Juicer'] or tuple(c.value for c in sheet[1]) != HEADERS:
+        raise ValueError('Unrecognized history workbook, refusing to overwrite')
+    index = {}
+    for row in sheet.iter_rows(min_row=2):
+        key = row[3].value
+        if (not key or key in index or video_id(row[1].value or '') != key
+                or row[5].value not in STATES):
+            raise ValueError(f'Invalid or duplicate history row {row[0].row}')
+        index[key] = row[0].row
+    return book, index
+
+
+def save(book, path):
+    sheet = book.active
+    sheet.auto_filter.ref = sheet.dimensions
+    with tempfile.NamedTemporaryFile(dir=path.parent, suffix='.xlsx', delete=False) as f:
+        tmp = Path(f.name)
+    try:
+        book.save(tmp)
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def run(args):
+    key = video_id(args.video)
+    root = args.root.expanduser()
+    path = root / 'youtube-harvest-history.xlsx'
+    book, index = read_book(path)
+    for subdir in ('downloads', 'results'):
+        (root / subdir).mkdir(parents=True, exist_ok=True)
+    sheet = book.active
+    number = index.get(key, sheet.max_row + 1)
+    record = (dict(zip(HEADERS, (c.value for c in sheet[number])))
+              if key in index else dict.fromkeys(HEADERS))
+    if args.status:
+        old = record['Status']
+        if old == 'published':
+            raise ValueError('Already published')
+        if old == 'publishing' and args.status not in ('published', 'publishing') and not args.reconciled:
+            raise ValueError('Check the library and draft first, then use --reconciled')
+        if args.status == 'publishing' and old not in ('imported', 'publishing'):
+            raise ValueError('Verify and record the import before publishing')
+        if args.published and args.status != 'published':
+            raise ValueError('Only published rows may include a library URL')
+        title = (args.title or record['Title'] or '').strip()
+        channel = args.channel or record['Channel URL'] or ''
+        draft = args.draft or record['Draft URL'] or ''
+        level = args.level or record['CEFR']
+        if not title or not level or not re.fullmatch(r'https://(?:www\.|m\.)?youtube\.com/[^\s]+', channel):
+            raise ValueError('Supply --title, --channel (YouTube URL) and --level')
+        if draft and (draft.endswith('/new') or
+                      not re.fullmatch(re.escape(ADMIN) + r'/harvesting/[\w-]+', draft)):
+            raise ValueError('Expected a Juicer draft URL')
+        if args.status in ('draft', 'imported', 'publishing') and not draft:
+            raise ValueError('Missing saved draft URL')
+        if args.status == 'published' and not re.fullmatch(re.escape(ADMIN) + r'/video/[\w-]+', args.published):
+            raise ValueError('Supply --published with the verified Juicer video URL')
+        values = (title, f'https://www.youtube.com/shorts/{key}', channel, key, level,
+                  args.status, draft, args.published, args.note,
+                  datetime.now(timezone.utc).isoformat(timespec='seconds'))
+        record = dict(zip(HEADERS, values))
+        for col, value in enumerate(values, 1):
+            cell = sheet.cell(number, col, value)
+            cell.data_type = 's'  # Never evaluate a YouTube title as a formula.
+            if col in (2, 3, 7, 8) and value:
+                cell.hyperlink = value
+                cell.style = 'Hyperlink'
+    if args.status or not path.exists():
+        save(book, path)
+    status = record['Status']
+    skip = status == 'published' or (status == 'unsuitable' and record['CEFR'] == args.level)
+    if skip:
+        action = 'skip'
+    elif status == 'publishing':
+        action = 'reconcile'
+    elif status:
+        action = 'resume'
+    else:
+        action = 'start'
+    return dict(id=key, watch=f'https://www.youtube.com/watch?v={key}',
+                shorts=f'https://www.youtube.com/shorts/{key}', skip=skip, action=action,
+                history=record if status else None)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('video')
+    parser.add_argument('--root', type=Path, default=Path.home() / 'Documents/PopKult/Juicer')
+    parser.add_argument('--level', choices=LEVELS)
+    parser.add_argument('--status', choices=STATES, help='Omit to look up only')
+    parser.add_argument('--title')
+    parser.add_argument('--channel')
+    parser.add_argument('--draft')
+    parser.add_argument('--published', default='')
+    parser.add_argument('--note', default='')
+    parser.add_argument('--reconciled', action='store_true')
+    try:
+        print(json.dumps(run(parser.parse_args()), ensure_ascii=False))
+    except (OSError, ValueError, BadZipFile) as exc:
+        parser.error(str(exc))
+
+
+if __name__ == '__main__':
+    main()
