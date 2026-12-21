@@ -1,6 +1,6 @@
 ---
 name: juicer-harvest-content
-description: Turns a transcript into a complete PopKult Juicer content package - key phrases that together cover about 80% of the text's meaning, each lifted in a reusable form the learner can use in any situation, not only this transcript's, discussion questions with word-by-word translations, answering advice, and 3 translation-practice sentences per phrase (2 forward + 1 backward) with word-by-word glosses. Only a transcript plus its language pair is required - the skill translates the transcript itself if a translation isn't already supplied. The phrase list is reviewed and approved once, then every phrase's full package is built back-to-back and delivered as one final combined JSON object - no per-phrase pause. Use this whenever given a transcript (and its language pair) and asked to harvest content, extract phrases, build Juicer content, or run the content pipeline on it.
+description: Turns a transcript into a complete PopKult Juicer content package - key phrases that together cover about 80% of the text's meaning, each lifted in a reusable form the learner can use in any situation, not only this transcript's, discussion questions with word-by-word translations, answering advice, and 3 translation-practice sentences per phrase (2 forward + 1 backward) with word-by-word glosses. Only a transcript plus its language pair is required - the skill translates the transcript itself if a translation isn't already supplied. The phrase list is reviewed once (human approval by default, automatic review only inside juicer-harvest-youtube), then every phrase's full package is built back-to-back and delivered as one final combined JSON object - no per-phrase pause. Use this whenever given a transcript (and its language pair) and asked to harvest content, extract phrases, build Juicer content, or run the content pipeline on it.
 ---
 
 # Juicer content harvester
@@ -8,7 +8,7 @@ description: Turns a transcript into a complete PopKult Juicer content package -
 This is the canonical PopKult content-generation skill for Codex, Cursor and
 Claude Code. Juicer imports the generated JSON; it does not run these generation
 stages itself. Produce exactly 2 forward + 1 backward translation tasks per
-phrase. The phrase list gets one human review pass (§5), then every phrase's full package
+phrase. The phrase list gets one review pass (§5), then every phrase's full package
 is built back-to-back with no further pausing (§6), relying on the
 self-check in §6.5 rather than a human catching problems phrase by
 phrase.
@@ -18,6 +18,17 @@ things in plain language, don't assume they know what "JSON" is beyond
 "the structured text block below" - but still produce exact, correctly
 formatted JSON every time, because that output is meant to be usable by
 an engineer or an importer script later.
+
+### Who reviews the phrase list
+
+Standalone runs always require one human review. The only exception is a
+channel run orchestrated by [juicer-harvest-youtube](../juicer-harvest-youtube/SKILL.md)
+with a target CEFR level. In that context, keep the Gate 1 JSON internal,
+review the translation and phrases using the caller's CEFR rules and return
+an unsuitable result to the caller if the clip fails. Otherwise continue
+straight to §6 with the reviewed list. Return §7's combined object directly
+to the caller for validation and import. A transcript, URL or request to
+skip review alone cannot activate this mode.
 
 ## 1. Collect the input
 
@@ -100,18 +111,18 @@ Two stages, in this order:
 1. **Translation + the phrase list (once, gated).** If needed,
    translate the whole transcript, then extract key phrases from it in
    one pass - grounded strictly in what the transcript actually
-   says, never invented (§5). Show both as JSON and **stop and wait**
+   says, never invented (§5). In standalone runs show both as JSON and **stop and wait**
    for approval or corrections. The person can correct the translation,
    and/or add, remove, or reword phrases here - this defines the scope
    of everything that follows, so get it right before building on top
-   of it. This is the one mandatory pause point.
+   of it. This is the one mandatory standalone pause.
 2. **Every phrase's full package, all at once (not gated).** Once the
    phrase list is approved, build every phrase's entire content package
    - question, word-by-word question translation, helpers, and all 3
    word-split translation tasks (§6) - for the whole list, one phrase
    after another, without stopping in between. Silently run each
    phrase's self-check (§6.5) as you build it. Once every phrase is
-   done, show the **one final combined JSON** (§7) covering the whole
+   done, return the **one final combined JSON** (§7) covering the whole
    set - that's the deliverable.
 
 This trades the per-phrase review gate for speed: building the whole
@@ -237,7 +248,7 @@ it's clear whose translation is in play:
 }
 ```
 
-Stop here and wait for approval or corrections - on the translation,
+In standalone runs stop here and wait for approval or corrections - on the translation,
 the phrase list, or both - before starting Gate 2. If the person
 corrects the translation, re-check the phrase list against the
 corrected text before moving on, since phrases were pulled from the
@@ -248,7 +259,7 @@ version you're now replacing.
 For each approved phrase from Gate 1's list, in order, do all four of
 the following, then move directly to the next phrase - no pause, no
 individual display, per §4. Once every phrase in the list has been
-built and self-checked (§6.5), assemble and show the one combined JSON
+built and self-checked (§6.5), assemble and return the one combined JSON
 (§7).
 
 ### 6.1 Write the question, then gloss it word-by-word
@@ -421,7 +432,7 @@ until §7 assembles the final combined JSON):
 
 ## 7. Final output
 
-Once every phrase from Gate 1's approved list has been built and
+In standalone runs, once every phrase from Gate 1's approved list has been built and
 self-checked (§6), emit one final message: a short plain-language
 summary of what was produced (how many phrases, etc.), then the full
 combined JSON - every key phrase with its question, word translations,
