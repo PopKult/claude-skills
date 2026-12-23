@@ -19,10 +19,13 @@ installations keep working. Each skill has one source under skills/.
 Example request in Russian
 
 > Используй juicer-harvest-youtube для https://www.youtube.com/@example.
-> Опубликуй 5 новых Shorts уровня B1. Автор Example, теги comedy и music.
+> Опубликуй 5 новых Shorts уровня B1. Автор Example.
 
 Runs default to EN → RU and **publish automatically**. Supply an existing
-author and at least one existing theme. Use signed-in Chrome with the
+author. The skill chooses themes per transcript and creates missing
+topics in the catalog before JSON import. Optionally add existing themes
+for every clip, e.g. “Дополнительные теги comedy и music”. The final
+themes are recorded in Excel. Use signed-in Chrome with the
 MP3 Converter control, access to Juicer Admin, ffprobe, Python 3.9+ and
 uv (or openpyxl 3.1.5). The agent operates Chrome. The local helper manages
 `~/Documents/PopKult/Juicer/youtube-harvest-history.xlsx` and supports

@@ -64,6 +64,34 @@ class HistoryTest(unittest.TestCase):
         self.assertEqual(sheet['H2'].hyperlink.target, VIDEO)
         self.assertEqual(sheet['C2'].value, META[3])
 
+    def test_themes_survive_retry_and_publish(self):
+        self.cli('--status', 'draft', '--draft', DRAFT, *META)
+        self.cli('--status', 'imported', '--themes', 'comedy, live streaming')
+        self.cli('--status', 'error', '--note', 'retry')
+        self.assertEqual(self.cli()['history']['Themes'], 'comedy, live streaming')
+        self.cli('--status', 'imported')
+        self.cli('--status', 'publishing')
+        final = 'comedy, live streaming, technology'
+        self.cli('--status', 'published', '--published', VIDEO, '--themes', final)
+        self.assertEqual(load_workbook(self.file).active['K2'].value, final)
+
+    def test_upgrade_legacy_history_on_write(self):
+        self.cli('--status', 'published', '--published', VIDEO, *META)
+        book = load_workbook(self.file)
+        book.active.delete_cols(11)
+        book.save(self.file)
+        before = self.file.read_bytes()
+        self.assertTrue(self.cli()['skip'])
+        self.assertEqual(self.file.read_bytes(), before)
+        other = 'abcdef12345'
+        self.cli('--status', 'processing', *META, '--themes', '=1+2', url=other)
+        sheet = load_workbook(self.file).active
+        self.assertEqual(sheet['K1'].value, 'Themes')
+        self.assertIsNone(sheet['K2'].value)
+        self.assertEqual(sheet['H2'].hyperlink.target, VIDEO)
+        self.assertEqual(sheet['K3'].data_type, 's')
+        self.assertTrue(self.cli()['skip'])
+
     def test_lost_publish_response(self):
         self.cli('--status', 'draft', '--draft', DRAFT, *META)
         self.cli('--status', 'publishing', ok=False)

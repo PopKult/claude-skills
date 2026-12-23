@@ -15,8 +15,9 @@ from zipfile import BadZipFile
 
 from openpyxl import Workbook, load_workbook
 
-HEADERS = ('Title', 'Shorts URL', 'Channel URL', 'Video ID', 'CEFR', 'Status',
+LEGACY_HEADERS = ('Title', 'Shorts URL', 'Channel URL', 'Video ID', 'CEFR', 'Status',
            'Draft URL', 'Published URL', 'Note', 'Updated UTC')
+HEADERS = LEGACY_HEADERS + ('Themes',)
 STATES = ('processing', 'draft', 'imported', 'publishing', 'published', 'unsuitable', 'error')
 ADMIN = 'https://juicer-admin.internal.lingogochi.com'
 LEVELS = ('A1', 'A2', 'B1', 'B2', 'C1', 'C2')
@@ -49,13 +50,18 @@ def read_book(path):
         sheet.title = 'Juicer'
         sheet.append(HEADERS)
         sheet.freeze_panes = 'A2'
-        for col, width in zip('ABCDEFGHIJ', (42, 48, 42, 16, 9, 16, 60, 60, 46, 28)):
+        for col, width in zip('ABCDEFGHIJK', (42, 48, 42, 16, 9, 16, 60, 60, 46, 28, 46)):
             sheet.column_dimensions[col].width = width
         return book, {}
     book = load_workbook(path)
     sheet = book.active
-    if book.sheetnames != ['Juicer'] or tuple(c.value for c in sheet[1]) != HEADERS:
+    headers = tuple(c.value for c in sheet[1])
+    if book.sheetnames != ['Juicer'] or headers not in (LEGACY_HEADERS, HEADERS):
         raise ValueError('Unrecognized history workbook, refusing to overwrite')
+    if headers == LEGACY_HEADERS:
+        # Persist the upgrade only on the next successful checkpoint.
+        sheet['K1'] = 'Themes'
+        sheet.column_dimensions['K'].width = 46
     index = {}
     for row in sheet.iter_rows(min_row=2):
         key = row[3].value
@@ -114,7 +120,8 @@ def run(args):
             raise ValueError('Supply --published with the verified Juicer video URL')
         values = (title, f'https://www.youtube.com/shorts/{key}', channel, key, level,
                   args.status, draft, args.published, args.note,
-                  datetime.now(timezone.utc).isoformat(timespec='seconds'))
+                  datetime.now(timezone.utc).isoformat(timespec='seconds'),
+                  args.themes if args.themes is not None else record['Themes'] or '')
         record = dict(zip(HEADERS, values))
         for col, value in enumerate(values, 1):
             cell = sheet.cell(number, col, value)
@@ -149,6 +156,7 @@ def main():
     parser.add_argument('--channel')
     parser.add_argument('--draft')
     parser.add_argument('--published', default='')
+    parser.add_argument('--themes', help='Complete comma-separated list of saved Juicer themes')
     parser.add_argument('--note', default='')
     parser.add_argument('--reconciled', action='store_true')
     try:

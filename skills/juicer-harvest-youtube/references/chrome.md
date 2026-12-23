@@ -50,7 +50,9 @@ Alternatively use a browser file-input tool on that same control.
 Verify the filename shown in the form. Keep the actual MP3 extension.
 
 Fill original and translation language codes and select exactly the
-validated author and themes. Read back all fields and selection counts.
+validated author and any manually supplied themes. With no manual themes,
+leave the theme picker empty. Automatic categorization runs before JSON
+import. Read back all fields and selection counts.
 Click **Create draft** once. Wait through **Creating…** while Juicer
 processes the upload. A file shown in the picker only confirms local
 selection. As soon as Chrome navigates to
