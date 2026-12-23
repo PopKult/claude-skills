@@ -148,24 +148,21 @@ for previews, rejected clips and runs limited to transcription.
 
 ## Automatic Gate 1 review
 
-Review the full translation against the original. Do not request, assign
-or filter by proficiency level. Include idioms and collocations of any difficulty.
+Run **both passes of juicer-harvest-content §5** for each new lesson
+before automatically approving the list. Include useful individual
+words, everyday expressions, reactions and grammar patterns regardless
+of difficulty. Never request a proficiency level. Check supporting details
+as well as the main story and punchline. About 80% meaning coverage is
+a minimum check. Continue looking for distinct reusable items through
+the last line. Avoid whole-dialogue copies and redundant nested phrases.
 
-1. Identify each distinct event, request, reaction, cause, contrast and
-   punchline in order. Collect all grounded reusable expressions that
-   carry them, including multiple expressions from one line where useful.
-2. Map these points back to the phrases. Revisit uncovered lines and add
-   missed expressions under the canonical §5 rules. Aim for about 80% of
-   the meaning including the central turn of the dialogue. Word counts
-   and phrase counts cannot establish semantic coverage.
-3. Avoid a fixed quota or stopping after two or three examples. A short
-   exchange can justify few phrases. A longer scene usually needs more.
-   Exclude repetition, filler and near-duplicates. Record which ideas
-   the phrases cover and any gaps outside the JSON. Repeat this review
-   for reused transcripts. Report phrase counts per video.
-4. For missing or garbled speech, check transcription before skipping.
-   Use `--status unsuitable --note "$reason"` only for clips without
-   usable material. Never reject a clip because of its complexity.
+Keep coverage notes and any gaps outside the import JSON. Report phrase
+counts per video. Repeat the review when reusing a transcript for a new
+lesson. Preserve previously published lessons and their history on reruns.
+
+For missing or garbled speech, check transcription before skipping.
+Use `--status unsuitable --note "$reason"` only for clips without usable
+material. Never reject a clip because of its complexity.
 
 ## Failures and completion
 

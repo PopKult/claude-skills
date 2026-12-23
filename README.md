@@ -78,8 +78,10 @@ feature branches, coherent commits, relevant checks and completion of the agreed
 scope without per-commit approval pauses. Push/PR work follows the user's request;
 production actions keep their explicit authorization boundary. The harvester keeps
 its human phrase-list review for standalone transcripts. Channel runs
-review each transcript automatically and aim to cover about 80% of its
-meaning without filtering by difficulty. Excel records the phrase count.
+review each transcript automatically. Both workflows collect reusable words,
+expressions, reactions and grammar patterns, then check for omissions and
+overlap. About 80% meaning coverage is a minimum check. There is no fixed
+item count or difficulty filter. Excel records the phrase count.
 
 Edit the canonical harvester here. Juicer's docs link here instead of maintaining
 another implementation. Its import accepts multi-word gloss chunks and assigns
