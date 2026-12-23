@@ -17,10 +17,10 @@ from openpyxl import Workbook, load_workbook
 
 LEGACY_HEADERS = ('Title', 'Shorts URL', 'Channel URL', 'Video ID', 'CEFR', 'Status',
            'Draft URL', 'Published URL', 'Note', 'Updated UTC')
-HEADERS = LEGACY_HEADERS + ('Themes',)
+OLD_THEMES = LEGACY_HEADERS + ('Themes',)
+HEADERS = OLD_THEMES[:4] + ('Phrases',) + OLD_THEMES[5:]
 STATES = ('processing', 'draft', 'imported', 'publishing', 'published', 'unsuitable', 'error')
 ADMIN = 'https://juicer-admin.internal.lingogochi.com'
-LEVELS = ('A1', 'A2', 'B1', 'B2', 'C1', 'C2')
 
 
 def video_id(value):
@@ -56,12 +56,21 @@ def read_book(path):
     book = load_workbook(path)
     sheet = book.active
     headers = tuple(c.value for c in sheet[1])
-    if book.sheetnames != ['Juicer'] or headers not in (LEGACY_HEADERS, HEADERS):
+    if book.sheetnames != ['Juicer'] or headers not in (LEGACY_HEADERS, OLD_THEMES, HEADERS, HEADERS + ('Legacy CEFR',)):
         raise ValueError('Unrecognized history workbook, refusing to overwrite')
     if headers == LEGACY_HEADERS:
         # Persist the upgrade only on the next successful checkpoint.
         sheet['K1'] = 'Themes'
         sheet.column_dimensions['K'].width = 46
+    if headers in (LEGACY_HEADERS, OLD_THEMES):
+        sheet['L1'] = 'Legacy CEFR'
+        sheet.column_dimensions['L'].hidden = True
+        sheet['E1'] = 'Phrases'
+        for row in sheet.iter_rows(min_row=2):
+            row[11].value = row[4].value
+            row[4].value = None
+            if row[5].value == 'unsuitable':
+                row[5].value = 'error'  # Reconsider former difficulty skips.
     index = {}
     for row in sheet.iter_rows(min_row=2):
         key = row[3].value
@@ -108,9 +117,11 @@ def run(args):
         title = (args.title or record['Title'] or '').strip()
         channel = args.channel or record['Channel URL'] or ''
         draft = args.draft or record['Draft URL'] or ''
-        level = args.level or record['CEFR']
-        if not title or not level or not re.fullmatch(r'https://(?:www\.|m\.)?youtube\.com/[^\s]+', channel):
-            raise ValueError('Supply --title, --channel (YouTube URL) and --level')
+        count = args.phrase_count if args.phrase_count is not None else record['Phrases']
+        if count is not None and count < 1:
+            raise ValueError('Phrase count must be positive')
+        if not title or not re.fullmatch(r'https://(?:www\.|m\.)?youtube\.com/[^\s]+', channel):
+            raise ValueError('Supply --title and --channel (YouTube URL)')
         if draft and (draft.endswith('/new') or
                       not re.fullmatch(re.escape(ADMIN) + r'/harvesting/[\w-]+', draft)):
             raise ValueError('Expected a Juicer draft URL')
@@ -118,21 +129,22 @@ def run(args):
             raise ValueError('Missing saved draft URL')
         if args.status == 'published' and not re.fullmatch(re.escape(ADMIN) + r'/video/[\w-]+', args.published):
             raise ValueError('Supply --published with the verified Juicer video URL')
-        values = (title, f'https://www.youtube.com/shorts/{key}', channel, key, level,
+        values = (title, f'https://www.youtube.com/shorts/{key}', channel, key, count,
                   args.status, draft, args.published, args.note,
                   datetime.now(timezone.utc).isoformat(timespec='seconds'),
                   args.themes if args.themes is not None else record['Themes'] or '')
         record = dict(zip(HEADERS, values))
         for col, value in enumerate(values, 1):
             cell = sheet.cell(number, col, value)
-            cell.data_type = 's'  # Never evaluate a YouTube title as a formula.
+            if col != 5:
+                cell.data_type = 's'  # Never evaluate a YouTube title as a formula.
             if col in (2, 3, 7, 8) and value:
                 cell.hyperlink = value
                 cell.style = 'Hyperlink'
     if args.status or not path.exists():
         save(book, path)
     status = record['Status']
-    skip = status == 'published' or (status == 'unsuitable' and record['CEFR'] == args.level)
+    skip = status in ('published', 'unsuitable')
     if skip:
         action = 'skip'
     elif status == 'publishing':
@@ -150,7 +162,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('video')
     parser.add_argument('--root', type=Path, default=Path.home() / 'Documents/PopKult/Juicer')
-    parser.add_argument('--level', choices=LEVELS)
+    parser.add_argument('--phrase-count', type=int)
     parser.add_argument('--status', choices=STATES, help='Omit to look up only')
     parser.add_argument('--title')
     parser.add_argument('--channel')

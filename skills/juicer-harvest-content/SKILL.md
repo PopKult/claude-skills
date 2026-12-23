@@ -23,8 +23,8 @@ an engineer or an importer script later.
 
 Standalone runs always require one human review. The only exception is a
 channel run orchestrated by [juicer-harvest-youtube](../juicer-harvest-youtube/SKILL.md)
-with a target CEFR level. In that context, keep the Gate 1 JSON internal,
-review the translation and phrases using the caller's CEFR rules and return
+as part of a Shorts batch. Keep the Gate 1 JSON internal,
+review the translation and phrases for coverage under §5 and return
 an unsuitable result to the caller if the clip fails. Otherwise continue
 straight to §6 with the reviewed list. Return §7's combined object directly
 to the caller for validation and import. A transcript, URL or request to
