@@ -21,6 +21,8 @@ OLD_THEMES = LEGACY_HEADERS + ('Themes',)
 HEADERS = OLD_THEMES[:4] + ('Phrases',) + OLD_THEMES[5:]
 STATES = ('processing', 'draft', 'imported', 'publishing', 'published', 'unsuitable', 'error')
 ADMIN = 'https://juicer-admin.internal.lingogochi.com'
+GENRES = {'standup', 'series', 'tvShow', 'movie', 'song', 'news',
+          'youtubeBlogger', 'sports', 'makeUpVideos'}
 
 
 def video_id(value):
@@ -112,6 +114,12 @@ def run(args):
             raise ValueError('Check the library and draft first, then use --reconciled')
         if args.status == 'publishing' and old not in ('imported', 'publishing'):
             raise ValueError('Verify and record the import before publishing')
+        if args.status == 'publishing' and old == 'imported':
+            # Require a fresh read of the draft, including on resume.
+            names = {name.strip() for name in (args.themes or '').split(',')}
+            if len(names & GENRES) != 1:
+                raise ValueError('Supply --themes from the live draft with exactly one genre: '
+                                 + ', '.join(sorted(GENRES)))
         if args.published and args.status != 'published':
             raise ValueError('Only published rows may include a library URL')
         title = (args.title or record['Title'] or '').strip()

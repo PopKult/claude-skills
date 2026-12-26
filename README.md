@@ -22,8 +22,9 @@ Example request in Russian
 > Опубликуй 5 новых Shorts. Автор Example.
 
 Runs default to EN → RU and **publish automatically**. Supply an existing
-author. The skill chooses themes per transcript and creates missing
-topics in the catalog before JSON import. Optionally add existing themes
+author. The skill selects exactly one [required genre](skills/juicer-harvest-youtube/SKILL.md#required-genre)
+per clip and adds transcript-based topics before JSON import. For example,
+Friends clips use `series` even when discussing sports. Optionally add existing topics
 for every clip, e.g. “Дополнительные теги comedy и music”. The final
 themes are recorded in Excel. Use signed-in Chrome with the
 MP3 Converter control, access to Juicer Admin, ffprobe, Python 3.9+ and
