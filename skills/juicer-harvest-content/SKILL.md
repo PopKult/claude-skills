@@ -1,6 +1,6 @@
 ---
 name: juicer-harvest-content
-description: Turns a transcript into a complete PopKult Juicer content package - key phrases that together cover about 80% of the text's meaning, each lifted in a reusable form the learner can use in any situation, not only this transcript's, discussion questions with word-by-word translations, answering advice, and 3 translation-practice sentences per phrase (2 forward + 1 backward) with word-by-word glosses. Only a transcript plus its language pair is required - the skill translates the transcript itself if a translation isn't already supplied. The phrase list is reviewed once (human approval by default, automatic review only inside juicer-harvest-youtube), then every phrase's full package is built back-to-back and delivered as one final combined JSON object - no per-phrase pause. Use this whenever given a transcript (and its language pair) and asked to harvest content, extract phrases, build Juicer content, or run the content pipeline on it.
+description: Turn a transcript and language pair into a Juicer lesson with reusable words, expressions and grammar patterns, discussion questions, glosses, helpers and 2 forward + 1 backward tasks per item. Translate the transcript if needed. Review the list once with the user, or automatically only inside juicer-harvest-youtube, then generate one combined JSON package.
 ---
 
 # Juicer content harvester
@@ -8,7 +8,7 @@ description: Turns a transcript into a complete PopKult Juicer content package -
 This is the canonical PopKult content-generation skill for Codex, Cursor and
 Claude Code. Juicer imports the generated JSON; it does not run these generation
 stages itself. Produce exactly 2 forward + 1 backward translation tasks per
-phrase. The phrase list gets one review pass (§5), then every phrase's full package
+phrase. The phrase list has one approval step (§5), then every phrase's full package
 is built back-to-back with no further pausing (§6), relying on the
 self-check in §6.5 rather than a human catching problems phrase by
 phrase.
@@ -23,8 +23,8 @@ an engineer or an importer script later.
 
 Standalone runs always require one human review. The only exception is a
 channel run orchestrated by [juicer-harvest-youtube](../juicer-harvest-youtube/SKILL.md)
-with a target CEFR level. In that context, keep the Gate 1 JSON internal,
-review the translation and phrases using the caller's CEFR rules and return
+as part of a Shorts batch. Keep the Gate 1 JSON internal,
+review the translation and phrases for coverage under §5 and return
 an unsuitable result to the caller if the clip fails. Otherwise continue
 straight to §6 with the reviewed list. Return §7's combined object directly
 to the caller for validation and import. A transcript, URL or request to
@@ -109,9 +109,9 @@ step 2) and the full sentence it's part of:
 Two stages, in this order:
 
 1. **Translation + the phrase list (once, gated).** If needed,
-   translate the whole transcript, then extract key phrases from it in
-   one pass - grounded strictly in what the transcript actually
-   says, never invented (§5). In standalone runs show both as JSON and **stop and wait**
+   translate the whole transcript, then complete both extraction passes
+   in §5. In standalone runs show the translation and reviewed list as JSON
+   and **stop and wait**
    for approval or corrections. The person can correct the translation,
    and/or add, remove, or reword phrases here - this defines the scope
    of everything that follows, so get it right before building on top
@@ -144,93 +144,65 @@ official translation for the rest of the process. Get this right before
 building on it - a mistranslated transcript quietly corrupts every
 phrase pulled from it below.
 
-Then read the original and translated text together and pick the key
-phrases in **one pass**. The hard rule:
+In Juicer, a `keyPhrases` entry can teach a single word, a multiword
+expression or a reusable pattern. Each gets the same full package (§6).
+Complete both passes below before the single approval step.
 
-**Never invent a phrase.** Every phrase MUST be lifted from - or be a
-minimal normalization of (dropping the subject, tense, filler, or
-transcript-specific details around it, per the rules below) - words that
-actually appear in the transcript. Never substitute a synonym,
-paraphrase, or "better way to say this" that doesn't itself appear in
-the text. If nothing genuine is there for a spot, return nothing for it
-- don't manufacture a phrase to fill a quota.
+### Pass 1 — collect candidates in transcript order
 
-### The goal: understanding, not a quota
+Read every line alongside its translation. Identify the main events,
+motives, reactions, contrasts and punchline. Also notice useful language
+in supporting details. One line may supply several independent items.
 
-Pick the smallest set of phrases that a learner needs in order to
-understand **about 80% of what the text says**. Judge this by meaning,
-not by counting: walk through the text and take the phrases without
-which the main idea and the key events/points can't be followed. Skip
-minor details, repetitions, asides, and filler.
+- Collect actions, phrasal verbs, idioms and natural combinations such as
+  `have an affair`, `go downhill`, `a blonde woman` and `on the street`.
+- Include useful nouns with their natural articles (`the neighborhood`,
+  `a greeting`) and standalone words such as `homey` and `obviously`.
+  A word earns a place when it carries a distinct meaning worth practising.
+  Avoid padding it with surrounding words to reach a minimum length.
+- Capture conversational reactions (`that's awful`), discourse markers
+  and productive question or grammar patterns (`is it me, or…?`,
+  `what did you think of…?`, `might be doing something`). A short complete
+  utterance can qualify when people reuse it as a conventional expression.
+- Look inside interrupted lines for complete units. Omit fragments that
+  cannot stand on their own, filler, bare acknowledgments, isolated names,
+  numbers and prices. Never turn every token or whole turn into a lesson.
 
-- There is **no per-sentence quota**. A sentence may yield no phrase (bare
-  interjection, one-word acknowledgment, pure filler, minor detail), one,
-  or several - as many as the sentence's important content genuinely
-  needs (e.g. a sentence listing parallel, independently important items
-  can yield one phrase per item).
-- **A sentence that's cut off or grammatically incomplete (e.g. the
-  transcript ends mid-sentence) is NOT automatically skipped.** Look for
-  a complete, self-contained span within what was actually said - a
-  subject noun phrase is often fully intact and extractable even when
-  its verb never got transcribed. Only skip it if there's nothing
-  complete to extract.
+### Ground each item in the original
 
-### The form: reusable in any situation
+For each candidate, locate the actual source wording and preserve its sense.
+Use dictionary forms for vocabulary, base verbs, and natural articles.
+Keep fixed pronouns, contractions, particles and punctuation that define
+a reaction or question. Normalize only inflection, variable arguments and
+the surrounding context. For example, `followed them` becomes
+`follow someone`, and `greetings` can become `a greeting`.
 
-Every phrase must be something the learner can use in their **own**
-speech in many different situations, not only in the situation of this
-transcript. So when you lift a phrase, strip everything specific to this
-transcript and keep the transferable core - the verb + particle, the
-collocation, the fixed expression - using only words that really appear
-in the text.
+For patterns, preserve the original construction and mark variable slots
+with `someone`, `something`, a bracketed pronoun such as `[one's]`, or a
+trailing ellipsis. For example, `might be having an affair` supports both
+`might be doing something` (possibility in progress) and `have an affair`
+(the action). Never add a synonym, a missing verb particle or a pattern
+inferred solely from the translation. Translate the chosen sense naturally,
+keeping the function of the expression and its slots.
 
-- "He handed the drill press to Mike" -> `hand over` (or `hand [it]
-  over`), not `hand the drill press to Mike`.
-- "She ran out of patience with the contractor" -> `run out of patience`,
-  not `run out of patience with the contractor`.
-- If the phrase only makes sense with an object, mark the slot with a
-  bracketed pronoun placeholder (`[it]`, `[them]`, `[one's]`). This is
-  the only thing you may add that isn't in the transcript; the
-  bracketed word doesn't count toward the word limit.
-- **Fallback for concrete-noun sentences.** If a sentence is carried
-  only by a concrete, situation-specific noun (a tool, an object, a
-  place) and has no transferable core, don't skip it: take the noun with
-  its most stable everyday surrounding from the transcript (e.g. `use a
-  drill press`), so the learner still gets the word they need to follow
-  the text. Prefer a phrase with a transferable verb/collocation over a
-  bare noun phrase whenever the sentence offers one.
+### Pass 2 — check for omissions and overlap
 
-### Shared rules
+Reread the transcript from scratch, then compare it with the candidates.
+For each meaningful line, ask what a learner still needs to understand
+and what they could reuse elsewhere. Add overlooked vocabulary, idioms,
+reactions and constructions, including those outside the main plot.
+Treat **about 80% of the meaning** as a minimum coverage check. Continue
+through the whole transcript even if the main story is already clear.
+Aim to capture nearly all useful language. Neither token counts nor the
+number of entries can establish semantic coverage.
 
-Strip the subject, the tense, the filler, and the surrounding context,
-but KEEP the articles and small words that belong to the expression. An
-imperative counts as material too: from "Trust the process" take "trust
-the process".
-
-Each phrase must be:
-
-- 2 to 5 words. Reject anything that reads as a full sentence or
-  clause. Never slice across a grammatical boundary - a phrase must be a
-  self-contained unit (a verb phrase, a prepositional phrase, a short
-  fixed expression), never an arbitrary word-count slice that starts or
-  ends mid-construction.
-- in base / dictionary form: infinitive verbs (not "brushing"), no
-  subject pronoun, lowercase, no punctuation (the bracketed placeholder
-  above is the only exception). This normalization (verb tense, subject
-  pronoun, surrounding filler, transcript-specific details) is the only
-  kind of change allowed between the transcript's actual wording and the
-  phrase you return - it must never introduce a word that wasn't there.
-- never a proper name, a number or price, or pure filler ("okay",
-  "alright", "oh my gosh").
-- not a near-duplicate of another phrase you've already returned.
-
-Translate each phrase as a phrase of the same kind - a verb phrase stays
-an infinitive verb phrase ("take a break" -> "сделать перерыв", not the
-bare noun "перерыв").
-
-There's no fixed cap; the set scales with how much of the text needs
-covering. Never return zero overall - if the transcript is short, still
-return the strongest few you can find.
+Keep an item if it can support a natural discussion question and three
+distinct practice situations (§6). Remove duplicates, generic words with
+little independent value and arbitrary slices of dialogue. Prefer
+`go in together` over also listing `go in` for the same action. Keep
+overlapping items only when they teach distinct skills, as in the modal
+example above. There is no fixed length or item quota. If no usable
+material remains, report that instead of inventing entries.
 
 **Output** (assign short placeholder ids `kp1`, `kp2`, ... - these are
 just handles for this conversation, not permanent database ids). List
@@ -344,7 +316,14 @@ Write exactly 2 "forward" and 1 "backward" task:
   meaningfully. Roughly 6-14 words.
 
 Make all 3 sentences different from each other in structure and
-situation.
+situation. For a pattern, fill the slots with different natural examples
+and preserve the construction in each exercise. Keep notation such as
+`…` and `[them]` out of practice sentences. For `might be doing something`,
+a backward sentence could be `She might be waiting outside.` with
+`might be waiting` as the single target. For `what did you think of…?`,
+use `What did you think of` as the target and put the topic and final
+question mark in `after`. Choose wording that keeps the target contiguous
+in each language. For a single word, target its actual inflected form.
 
 For every task, split its sentence into three parts with nothing added,
 dropped, or overlapping:

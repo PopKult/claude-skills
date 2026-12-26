@@ -10,8 +10,8 @@ per-commit approval pauses. Push/open PRs when requested; do not merge them.
 Keep production promote/abort authorization explicit. Keep juicer-harvest-content
 at exactly 2 forward + 1 backward tasks per phrase and preserve its phrase-list
 review step. Standalone use requires human approval. Only a run orchestrated
-by juicer-harvest-youtube uses automatic phrase review against the requested
-CEFR level. Juicer's docs link to this canonical version.
+by juicer-harvest-youtube uses automatic phrase review for about 80% coverage of
+the transcript’s meaning. Juicer's docs link to this canonical version.
 
 Checks: python3 scripts/check-skills.py. For changed helpers, exercise actual
 behavior using temporary files/directories; no live cluster or credentials needed.

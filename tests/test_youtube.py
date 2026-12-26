@@ -18,7 +18,7 @@ WATCH = 'https://www.youtube.com/watch?v=' + KEY
 ADMIN = 'https://juicer-admin.internal.lingogochi.com'
 DRAFT = ADMIN + '/harvesting/abc-123'
 VIDEO = ADMIN + '/video/def-456'
-META = ['--title', '=1+2', '--channel', 'https://www.youtube.com/@пример', '--level', 'B1']
+META = ['--title', '=1+2', '--channel', 'https://www.youtube.com/@пример']
 
 
 @unittest.skipUnless(Workbook, 'Install openpyxl to run Excel integration tests')
@@ -50,7 +50,7 @@ class HistoryTest(unittest.TestCase):
         self.assertFalse(retry['skip'])
         self.assertEqual(retry['history']['Draft URL'], DRAFT)
         self.cli('--status', 'imported')
-        self.cli('--status', 'publishing')
+        self.cli('--status', 'publishing', '--themes', 'series')
         self.cli('--status', 'error', ok=False)
         self.cli('--status', 'published', ok=False)
         self.cli('--status', 'published', '--published', VIDEO)
@@ -66,18 +66,20 @@ class HistoryTest(unittest.TestCase):
 
     def test_themes_survive_retry_and_publish(self):
         self.cli('--status', 'draft', '--draft', DRAFT, *META)
-        self.cli('--status', 'imported', '--themes', 'comedy, live streaming')
+        self.cli('--status', 'imported', '--themes', 'series, comedy, live streaming')
         self.cli('--status', 'error', '--note', 'retry')
-        self.assertEqual(self.cli()['history']['Themes'], 'comedy, live streaming')
+        self.assertEqual(self.cli()['history']['Themes'], 'series, comedy, live streaming')
         self.cli('--status', 'imported')
-        self.cli('--status', 'publishing')
-        final = 'comedy, live streaming, technology'
+        self.cli('--status', 'publishing', '--themes', 'series, comedy, live streaming')
+        final = 'series, comedy, live streaming, technology'
         self.cli('--status', 'published', '--published', VIDEO, '--themes', final)
         self.assertEqual(load_workbook(self.file).active['K2'].value, final)
 
     def test_upgrade_legacy_history_on_write(self):
         self.cli('--status', 'published', '--published', VIDEO, *META)
         book = load_workbook(self.file)
+        book.active['E1'] = 'CEFR'
+        book.active['E2'] = 'A2'
         book.active.delete_cols(11)
         book.save(self.file)
         before = self.file.read_bytes()
@@ -88,29 +90,52 @@ class HistoryTest(unittest.TestCase):
         sheet = load_workbook(self.file).active
         self.assertEqual(sheet['K1'].value, 'Themes')
         self.assertIsNone(sheet['K2'].value)
+        self.assertEqual(sheet['L2'].value, 'A2')
         self.assertEqual(sheet['H2'].hyperlink.target, VIDEO)
         self.assertEqual(sheet['K3'].data_type, 's')
         self.assertTrue(self.cli()['skip'])
+
+    def test_required_genre_before_publish(self):
+        self.cli('--status', 'draft', '--draft', DRAFT, *META)
+        self.cli('--status', 'imported', '--themes', 'series, comedy')
+        before = self.file.read_bytes()
+        self.cli('--status', 'publishing', ok=False)
+        for themes in ('', 'comedy, TV series', 'series, sports', 'tvshow'):
+            self.cli('--status', 'publishing', '--themes', themes, ok=False)
+        self.assertEqual(self.file.read_bytes(), before)
+        for genre in ('standup', 'series', 'tvShow', 'movie', 'song', 'news',
+                      'youtubeBlogger', 'sports', 'makeUpVideos'):
+            with self.subTest(genre=genre):
+                saved = genre + ', comedy'
+                row = self.cli('--status', 'publishing', '--themes', saved)
+                self.assertEqual(row['history']['Themes'], saved)
+                self.cli('--status', 'imported', '--reconciled')
 
     def test_lost_publish_response(self):
         self.cli('--status', 'draft', '--draft', DRAFT, *META)
         self.cli('--status', 'publishing', ok=False)
         self.cli('--status', 'imported')
-        self.cli('--status', 'publishing')
+        self.cli('--status', 'publishing', '--themes', 'series')
         self.assertEqual(self.cli(url=WATCH)['action'], 'reconcile')
         self.cli('--status', 'processing', ok=False)
         self.cli('--status', 'imported', '--reconciled')
         self.assertEqual(self.cli()['action'], 'resume')
-        self.cli('--status', 'publishing')
+        self.cli('--status', 'publishing', '--themes', 'series')
         self.cli('--status', 'published', '--published', VIDEO)
         self.assertEqual(self.cli()['action'], 'skip')
 
-    def test_level_skip_and_invalid_urls(self):
+    def test_unsuitable_skip_and_invalid_urls(self):
         self.cli('--status', 'unsuitable', *META)
-        self.assertTrue(self.cli('--level', 'B1')['skip'])
-        self.assertFalse(self.cli('--level', 'B2')['skip'])
+        self.assertTrue(self.cli()['skip'])
         self.cli(url='https://example.com/shorts/' + KEY, ok=False)
         self.cli(url='https://youtube.com/shorts/invalid', ok=False)
+
+    def test_phrase_count_without_level(self):
+        self.cli('--status', 'draft', '--draft', DRAFT, *META)
+        self.cli('--status', 'imported', '--phrase-count', '0', ok=False)
+        self.cli('--status', 'imported', '--phrase-count', '8')
+        self.cli('--status', 'publishing', '--themes', 'series')
+        self.assertEqual(self.cli()['history']['Phrases'], 8)
 
     def test_foreign_workbook_untouched(self):
         book = Workbook()

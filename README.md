@@ -12,18 +12,19 @@ installations keep working. Each skill has one source under skills/.
 | [add-mobile-feature](skills/add-mobile-feature/SKILL.md) | Extend the KMM application |
 | [canary-release](skills/canary-release/SKILL.md) | Inspect and promote/abort a production canary with explicit authorization |
 | [juicer-harvest-content](skills/juicer-harvest-content/SKILL.md) | Generate content with **2 forward + 1 backward** tasks per phrase |
-| [juicer-harvest-youtube](skills/juicer-harvest-youtube/SKILL.md) | Publish popular YouTube Shorts as Juicer lessons with automatic CEFR review and local Excel history |
+| [juicer-harvest-youtube](skills/juicer-harvest-youtube/SKILL.md) | Publish popular YouTube Shorts as Juicer lessons with automatic review of meaning coverage and local Excel history |
 
 ## YouTube channel runs
 
 Example request in Russian
 
 > Используй juicer-harvest-youtube для https://www.youtube.com/@example.
-> Опубликуй 5 новых Shorts уровня B1. Автор Example.
+> Опубликуй 5 новых Shorts. Автор Example.
 
 Runs default to EN → RU and **publish automatically**. Supply an existing
-author. The skill chooses themes per transcript and creates missing
-topics in the catalog before JSON import. Optionally add existing themes
+author. The skill selects exactly one [required genre](skills/juicer-harvest-youtube/SKILL.md#required-genre)
+per clip and adds transcript-based topics before JSON import. For example,
+Friends clips use `series` even when discussing sports. Optionally add existing topics
 for every clip, e.g. “Дополнительные теги comedy и music”. The final
 themes are recorded in Excel. Use signed-in Chrome with the
 MP3 Converter control, access to Juicer Admin, ffprobe, Python 3.9+ and
@@ -78,7 +79,10 @@ feature branches, coherent commits, relevant checks and completion of the agreed
 scope without per-commit approval pauses. Push/PR work follows the user's request;
 production actions keep their explicit authorization boundary. The harvester keeps
 its human phrase-list review for standalone transcripts. Channel runs
-perform the review automatically against the requested CEFR level.
+review each transcript automatically. Both workflows collect reusable words,
+expressions, reactions and grammar patterns, then check for omissions and
+overlap. About 80% meaning coverage is a minimum check. There is no fixed
+item count or difficulty filter. Excel records the phrase count.
 
 Edit the canonical harvester here. Juicer's docs link here instead of maintaining
 another implementation. Its import accepts multi-word gloss chunks and assigns
